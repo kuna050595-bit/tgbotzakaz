@@ -39,12 +39,12 @@ ACTOR = "easyapi~threads-search-scraper"
 
 # Что ищем. Каждая фраза ≈ 10 постов ≈ $0.05 за запуск. Можно править.
 KEYWORDS = [
-    "нужен сайт",
-    "нужен телеграм бот",
-    "ищу разработчика",
+    "ищу разработчика сайта",
     "кто сделает сайт",
-    "нужно мобильное приложение",
+    "посоветуйте разработчика",
     "ищу программиста",
+    "кто делает телеграм ботов",
+    "нужен разработчик приложения",
 ]
 POSTS_PER_KEYWORD = 10
 FRESH = "2 days"  # берём только посты за последние 2 дня
@@ -102,7 +102,7 @@ def main():
         key = hashlib.md5((url or text[:300]).encode()).hexdigest()
         if not text or key in seen:
             continue
-        ok, reason = lead_filter.check(text)
+        ok, reason = lead_filter.check(text, strict=True)
         if not ok:
             continue
         user = pick(it, "handle", "username").lstrip("@")
