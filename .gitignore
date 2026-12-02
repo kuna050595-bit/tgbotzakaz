@@ -5,3 +5,4 @@ seen_old.json
 qr_login.html
 *.zip
 __pycache__/
+threads_seen.json

@@ -1,0 +1,32 @@
+# Поиск заказов в Threads раз в день (09:37 по Астане) через Apify.
+name: threads-leads
+on:
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+concurrency: threads-leads
+jobs:
+  threads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@v4
+        with:
+          path: threads_seen.json
+          key: threads-seen-${{ github.run_id }}
+          restore-keys: threads-seen-
+      - name: Search Threads
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          NOTIFY_BOT_TOKEN: ${{ secrets.NOTIFY_BOT_TOKEN }}
+          NOTIFY_CHAT_ID: ${{ secrets.NOTIFY_CHAT_ID }}
+        run: python threads_leads.py
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: threads_seen.json
+          key: threads-seen-${{ github.run_id }}

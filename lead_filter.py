@@ -62,6 +62,17 @@ _job = re.compile("|".join(JOBS), re.IGNORECASE)
 import os as _os
 SKIP_JOBS = _os.environ.get("SKIP_JOBS", "1") != "0"
 
+# Реклама и контент-посты — сразу мимо
+ADS = [
+    r"#реклама", r"\berid\b", r"рекламодател", r"на правах рекламы", r"\bapk\b", r"скачать",
+    r"версия:", r"подписывайтесь", r"подпишись", r"розыгрыш", r"промокод", r"узнать больше",
+    r"переходи по ссылке", r"бесплатн\w* (игр|курс|урок|вебинар)", r"вебинар", r"курс[аы]? по",
+]
+_ads = re.compile("|".join(ADS), re.IGNORECASE)
+
+# Спрос и предмет должны стоять рядом (в пределах стольких символов)
+NEAR = 80
+
 MAX_LEN = 1500  # длинные «простыни» — почти всегда реклама исполнителей
 
 
@@ -79,10 +90,17 @@ def check(text: str):
     off = _off.search(t)
     if off:
         return False, f"похоже на исполнителя: «{off.group(0)}»"
-    obj = _obj.search(t)
-    if not obj:
+    ad = _ads.search(t)
+    if ad:
+        return False, f"похоже на рекламу: «{ad.group(0)}»"
+    objs = list(_obj.finditer(t))
+    if not objs:
         return False, "нет предмета (сайт/бот/приложение...)"
-    dem = _dem.search(t)
-    if not dem:
+    dems = list(_dem.finditer(t))
+    if not dems:
         return False, "нет спроса (нужен/ищу/кто сделает...)"
-    return True, f"«{dem.group(0)}» + «{obj.group(0)}»"
+    for dm in dems:
+        for ob in objs:
+            if abs(ob.start() - dm.start()) <= NEAR:
+                return True, f"«{dm.group(0)}» + «{ob.group(0)}»"
+    return False, "спрос и предмет далеко друг от друга"

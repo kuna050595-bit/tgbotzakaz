@@ -68,8 +68,8 @@ BOT_TOKEN = os.environ.get("NOTIFY_BOT_TOKEN", "").strip()
 NOTIFY_CHAT = os.environ.get("NOTIFY_CHAT_ID", "").strip()
 # id чатов через запятую, которые НЕ читать (свои каналы, семейные чаты и т.п.)
 EXCLUDE = {x.strip() for x in os.environ.get("EXCLUDE_CHATS", "").split(",") if x.strip()}
-# читать ли каналы (не группы). Каналы с заказами бывают, поэтому по умолчанию да.
-WATCH_CHANNELS = os.environ.get("WATCH_CHANNELS", "1") != "0"
+# читать ли каналы (не группы). По умолчанию нет — там в основном реклама; включить: WATCH_CHANNELS=1
+WATCH_CHANNELS = os.environ.get("WATCH_CHANNELS", "0") == "1"
 
 
 def need(*names):
