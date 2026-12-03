@@ -6,3 +6,5 @@ qr_login.html
 *.zip
 __pycache__/
 threads_seen.json
+threads_last_run.txt
+heartbeat.txt

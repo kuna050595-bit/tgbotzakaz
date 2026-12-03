@@ -40,6 +40,7 @@ except Exception:
 BASE = Path(__file__).resolve().parent
 ENV_FILE = BASE / ".env"
 SEEN_FILE = BASE / "seen.json"
+HEARTBEAT_FILE = BASE / "heartbeat.txt"  # дата последнего отчёта «бот работает»
 
 
 # ---------- настройки ----------
@@ -322,7 +323,25 @@ async def cmd_listen(minutes=None):
             save_seen(seen)
             print(datetime.now().strftime("%H:%M"), "лид отправлен")
 
-    me = await client.get_me()
+    stats = {"msgs": 0}
+
+    @client.on(events.NewMessage(incoming=True))
+    async def count_msg(event):
+        if not event.is_private:
+            stats["msgs"] += 1
+
+    # раз в сутки — короткий отчёт, что бот жив
+    today = (datetime.now(timezone.utc) + timedelta(hours=5)).strftime("%Y-%m-%d")
+    last = HEARTBEAT_FILE.read_text().strip() if HEARTBEAT_FILE.exists() else ""
+    if minutes is not None and last != today:
+        n_chats = 0
+        async for d in client.iter_dialogs():
+            if chat_allowed(d.entity):
+                n_chats += 1
+        sent_24h = sum(1 for ts in seen.values() if ts > datetime.now(timezone.utc).timestamp() - 86400)
+        send_notify(f"✅ Бот работает. Слежу за группами: {n_chats}. Заказов за сутки: {sent_24h}.")
+        HEARTBEAT_FILE.write_text(today)
+
     print("Слушаю чаты. Окно не закрывай. Ctrl+C — остановить.")
     if minutes is None:
         send_notify("✅ Поиск заказов запущен")
@@ -334,7 +353,7 @@ async def cmd_listen(minutes=None):
             pass
         save_seen(seen)
         await client.disconnect()
-        print(f"Слушал {minutes} мин, выхожу (следующий запуск продолжит)")
+        print(f"Слушал {minutes} мин, сообщений в группах: {stats['msgs']}. Выхожу, следующая смена продолжит")
 
 
 async def scan_period(minutes):

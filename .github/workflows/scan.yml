@@ -29,6 +29,7 @@ jobs:
             seen.json
             threads_seen.json
             threads_last_run.txt
+            heartbeat.txt
           key: state-${{ github.run_id }}
           restore-keys: state-
       - name: Догнать пропущенное (последние 40 минут)
@@ -63,6 +64,7 @@ jobs:
             seen.json
             threads_seen.json
             threads_last_run.txt
+            heartbeat.txt
           key: state-${{ github.run_id }}
       - name: Запустить следующую смену
         if: always()
