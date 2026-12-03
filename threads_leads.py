@@ -23,6 +23,7 @@ except Exception:
 BASE = Path(__file__).resolve().parent
 ENV_FILE = BASE / ".env"
 SEEN_FILE = BASE / "threads_seen.json"
+LAST_RUN_FILE = BASE / "threads_last_run.txt"  # дата последнего поиска
 
 if ENV_FILE.exists():
     for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
@@ -66,7 +67,8 @@ def run_apify():
 
 def notify(text):
     if not BOT_TOKEN or not CHAT_ID:
-        print(text)
+        if not os.environ.get("GITHUB_ACTIONS"):
+            print(text)
         return False
     data = urllib.parse.urlencode({"chat_id": CHAT_ID, "text": text, "parse_mode": "HTML",
                                    "disable_web_page_preview": "true"}).encode()
@@ -75,7 +77,7 @@ def notify(text):
                                data=data, timeout=20)
         return True
     except Exception as e:
-        print("Не удалось отправить:", e)
+        print("Не удалось отправить:", type(e).__name__)
         return False
 
 
@@ -90,6 +92,15 @@ def pick(item, *names):
 def main():
     if not APIFY_TOKEN:
         sys.exit("Нет APIFY_TOKEN (в .env или в секретах GitHub)")
+    import datetime as _dt
+    today = (_dt.datetime.utcnow() + _dt.timedelta(hours=5)).strftime("%Y-%m-%d")  # дата по Астане
+    if "--daily" in sys.argv:
+        hour = (_dt.datetime.utcnow() + _dt.timedelta(hours=5)).hour
+        last = LAST_RUN_FILE.read_text().strip() if LAST_RUN_FILE.exists() else ""
+        if last == today or hour < 9:
+            print("Threads: сегодня уже искали или ещё рано (до 9:00) — пропуск")
+            return
+    LAST_RUN_FILE.write_text(today)
     try:
         seen = json.loads(SEEN_FILE.read_text(encoding="utf-8"))
     except Exception:

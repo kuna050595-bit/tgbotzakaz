@@ -1,15 +1,22 @@
-# Режим «без компа»: GitHub каждые 15 минут прочёсывает чаты.
-# ВНИМАНИЕ: не запускай одновременно с 4_start.bat — одна сессия с двух мест может вылететь.
+# Бот слушает Telegram-чаты почти непрерывно:
+# каждая задача слушает ~5 ч 40 мин, потом сама запускает следующую.
+# Раз в сутки (после 9:00 по Астане) заодно ищет заказы в Threads.
+# Расписание ниже — запасной вариант, если цепочка вдруг прервётся.
 name: tg-leads-scan
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "23 */6 * * *"
   workflow_dispatch:
-concurrency: tg-leads
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: tg-leads
+  cancel-in-progress: false
 jobs:
-  scan:
+  listen:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,10 +25,13 @@ jobs:
       - run: pip install -r requirements.txt
       - uses: actions/cache/restore@v4
         with:
-          path: seen.json
-          key: seen-${{ github.run_id }}
-          restore-keys: seen-
-      - name: Scan
+          path: |
+            seen.json
+            threads_seen.json
+            threads_last_run.txt
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+      - name: Догнать пропущенное (последние 40 минут)
         env:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
@@ -29,9 +39,33 @@ jobs:
           NOTIFY_BOT_TOKEN: ${{ secrets.NOTIFY_BOT_TOKEN }}
           NOTIFY_CHAT_ID: ${{ secrets.NOTIFY_CHAT_ID }}
           EXCLUDE_CHATS: ${{ secrets.EXCLUDE_CHATS }}
-        run: python tg_leads.py scan 70
+        run: python tg_leads.py scan 40
+      - name: Threads (раз в сутки)
+        continue-on-error: true
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          NOTIFY_BOT_TOKEN: ${{ secrets.NOTIFY_BOT_TOKEN }}
+          NOTIFY_CHAT_ID: ${{ secrets.NOTIFY_CHAT_ID }}
+        run: python threads_leads.py --daily
+      - name: Слушать чаты в реальном времени
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          NOTIFY_BOT_TOKEN: ${{ secrets.NOTIFY_BOT_TOKEN }}
+          NOTIFY_CHAT_ID: ${{ secrets.NOTIFY_CHAT_ID }}
+          EXCLUDE_CHATS: ${{ secrets.EXCLUDE_CHATS }}
+        run: python tg_leads.py listen_for 330
       - uses: actions/cache/save@v4
         if: always()
         with:
-          path: seen.json
-          key: seen-${{ github.run_id }}
+          path: |
+            seen.json
+            threads_seen.json
+            threads_last_run.txt
+          key: state-${{ github.run_id }}
+      - name: Запустить следующую смену
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run scan.yml --repo ${{ github.repository }} --ref main

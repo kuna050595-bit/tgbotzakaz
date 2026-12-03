@@ -115,15 +115,15 @@ def ensure_notify_chat():
 def send_notify(text):
     ensure_notify_chat()
     if not BOT_TOKEN or not NOTIFY_CHAT:
-        print("\n" + text + "\n")  # без бота просто печатаем в консоль
+        if not os.environ.get("GITHUB_ACTIONS"):
+            print("\n" + text + "\n")  # без бота просто печатаем в консоль (только на компе)
         return
     try:
         bot_api("sendMessage", {"chat_id": NOTIFY_CHAT, "text": text,
                                 "parse_mode": "HTML", "disable_web_page_preview": "true"})
         return True
     except Exception as e:  # noqa
-        print("Не удалось отправить уведомление:", e)
-        print(text)
+        print("Не удалось отправить уведомление:", type(e).__name__)
     return False
 
 
@@ -305,7 +305,7 @@ async def find_notify_chat():
     print("Не нашёл чат с ботом. Открой своего бота в Telegram, нажми Start и запусти login ещё раз.")
 
 
-async def cmd_listen():
+async def cmd_listen(minutes=None):
     need("TG_SESSION")
     client = make_client()
     await client.start()
@@ -320,12 +320,21 @@ async def cmd_listen():
             return
         if await handle(chat, event.message, seen):
             save_seen(seen)
-            print(datetime.now().strftime("%H:%M"), "лид →", getattr(chat, "title", ""))
+            print(datetime.now().strftime("%H:%M"), "лид отправлен")
 
     me = await client.get_me()
-    print(f"Слушаю чаты от имени {me.first_name}. Окно не закрывай. Ctrl+C — остановить.")
-    send_notify("✅ Поиск заказов запущен")
-    await client.run_until_disconnected()
+    print("Слушаю чаты. Окно не закрывай. Ctrl+C — остановить.")
+    if minutes is None:
+        send_notify("✅ Поиск заказов запущен")
+        await client.run_until_disconnected()
+    else:
+        try:
+            await asyncio.wait_for(client.run_until_disconnected(), timeout=minutes * 60)
+        except asyncio.TimeoutError:
+            pass
+        save_seen(seen)
+        await client.disconnect()
+        print(f"Слушал {minutes} мин, выхожу (следующий запуск продолжит)")
 
 
 async def scan_period(minutes):
@@ -349,7 +358,7 @@ async def scan_period(minutes):
                 if await handle(chat, msg, seen):
                     found += 1
         except Exception as e:
-            print("пропускаю чат", getattr(chat, "title", chat.id), "-", e)
+            print("пропускаю один чат:", type(e).__name__)
         await asyncio.sleep(0.5)  # бережём аккаунт от лимитов Telegram
     save_seen(seen)
     await client.disconnect()
@@ -387,6 +396,8 @@ def main():
         asyncio.run(cmd_login_qr())
     elif cmd == "listen":
         asyncio.run(cmd_listen())
+    elif cmd == "listen_for":
+        asyncio.run(cmd_listen(int(sys.argv[2]) if len(sys.argv) > 2 else 340))
     elif cmd == "scan":
         asyncio.run(scan_period(int(sys.argv[2]) if len(sys.argv) > 2 else 60))
     elif cmd == "history":
